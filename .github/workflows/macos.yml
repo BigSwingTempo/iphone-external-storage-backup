@@ -1,0 +1,35 @@
+name: macOS prototype
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: uname -m
+      - run: cargo test --manifest-path crates/backup-core/Cargo.toml
+      - run: npm install
+      - run: npm run build:mac
+      - name: Package application
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent "src-tauri/target/release/bundle/macos/iPhone Local Backup.app" "iPhone-Local-Backup-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-preview-${{ matrix.arch }}
+          path: iPhone-Local-Backup-${{ matrix.arch }}.zip
+          if-no-files-found: error
