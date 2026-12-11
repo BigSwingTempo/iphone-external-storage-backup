@@ -53,7 +53,11 @@ async fn backup_phone(app:AppHandle,destination:String,device:String,limit:u32)-
  let root=fs::canonicalize(&destination).map_err(err)?;
  if !root.is_dir(){return Err("Choose an existing directory".into())}
  #[cfg(target_os="macos")]
+ {
+ use std::os::unix::fs::MetadataExt;
  if !root.starts_with("/Volumes")||root==Path::new("/Volumes"){return Err("For this preview choose a mounted external drive under /Volumes.".into())}
+ if fs::metadata(&root).map_err(err)?.dev()==fs::metadata("/Volumes").map_err(err)?.dev(){return Err("The selected folder is not on a separate mounted filesystem. Reconnect the SSD and select it again.".into())}
+ }
  let run=root.join(format!("iPhone-Export-{}",uuid::Uuid::new_v4()));
  fs::create_dir(&run).map_err(err)?;
  let staging=run.join(".partial");fs::create_dir(&staging).map_err(err)?;
