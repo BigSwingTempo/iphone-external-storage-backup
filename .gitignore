@@ -2,6 +2,7 @@ node_modules/
 dist/
 target/
 src-tauri/binaries/
+src-tauri/icons/
 .DS_Store
 *.app
 *.dmg

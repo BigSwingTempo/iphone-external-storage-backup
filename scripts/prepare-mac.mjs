@@ -10,3 +10,5 @@ mkdirSync(out,{recursive:true});
 const binary=path.join(out,'iphone-source-'+arch+'-apple-darwin');
 execFileSync('xcrun',['clang','-fobjc-arc','-mmacosx-version-min=13.0','-framework','Foundation','-framework','AppKit','-framework','ImageCaptureCore','-Wl,-sectcreate,__TEXT,__info_plist,'+path.join(root,'native/macos/helper-info.plist'),path.join(root,'native/macos/iphone-source.m'),'-o',binary],{stdio:'inherit'});
 execFileSync('codesign',['--force','--sign','-',binary],{stdio:'inherit'});
+
+execFileSync('npm',['run','tauri','--','icon','app-icon.svg'],{cwd:root,stdio:'inherit'});
