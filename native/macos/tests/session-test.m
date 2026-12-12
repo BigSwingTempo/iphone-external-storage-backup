@@ -23,6 +23,16 @@
 @implementation TestSource
 - (void)fatal:(NSString *)message { self.failures++; }
 @end
+@interface FakeFile : NSObject
+@property(nonatomic,strong) NSDate *creationDate;
+@end
+@implementation FakeFile
+@end
+@interface OrderingSource : TestSource
+@end
+@implementation OrderingSource
+- (void)next {} // Inspect selection without downloading anything.
+@end
 int main(void) {
  @autoreleasepool {
     FakeCamera *camera=[FakeCamera new];
@@ -74,7 +84,21 @@ int main(void) {
     camera.accessRestrictedAppleDevice=NO;
     [source invalidateCatalog];assert(source.failures==2);
     source.backup=YES;[source invalidateCatalog];assert(source.catalogDirty&&source.failures==2);
-    puts("PASS: duplicate requests prevented, lock retry, restored-access guard, success cleanup, retry cap, unrelated errors fail immediately");
+    camera=[FakeCamera new];camera.hasOpenSession=YES;
+    OrderingSource *ordered=[OrderingSource new];ordered.camera=(ICCameraDevice *)camera;ordered.ready=YES;ordered.persistent=YES;
+    FakeFile *missing=[FakeFile new],*early=[FakeFile new],*late=[FakeFile new],*tie=[FakeFile new];
+    early.creationDate=[NSDate dateWithTimeIntervalSince1970:100];late.creationDate=[NSDate dateWithTimeIntervalSince1970:200];tie.creationDate=late.creationDate;
+    ordered.catalog=(NSArray *)@[missing,late,early,tie];
+    NSMutableDictionary *sorted=[command mutableCopy];sorted[@"order"]=@"newest";
+    [ordered handleCommand:sorted];assert(([ordered.files isEqualToArray:@[late,tie,early,missing]]));
+    [ordered handleCommand:@{@"command":@"stop"}];assert(ordered.stopRequested);
+    ordered.backup=NO;sorted[@"order"]=@"oldest";
+    [ordered handleCommand:sorted];assert((!ordered.stopRequested&&[ordered.files isEqualToArray:@[early,late,tie,missing]]));
+    ordered.backup=NO;sorted[@"order"]=@"catalog";
+    [ordered handleCommand:sorted];assert([ordered.files isEqualToArray:ordered.catalog]);
+    source=[TestSource new];source.persistent=YES;source.backup=YES;source.stopRequested=YES;source.limit=10;source.index=1;
+    [source next];assert(!source.backup); // Stops before requesting another file.
+    puts("PASS: date ordering, stable ties, missing dates, catalog order and stop protocol;  duplicate requests prevented, lock retry, restored-access guard, success cleanup, retry cap, unrelated errors fail immediately");
  }
  return 0;
 }

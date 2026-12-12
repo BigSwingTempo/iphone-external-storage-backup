@@ -7,3 +7,14 @@ Future:
 - Windows: WPD adapter (COM apartment and streaming) with a matching source interface; Windows bundle configuration and device tests.
 - iOS: PhotoKit resource adapter, security-scoped folder access, lifecycle-aware execution; commercial UI may use SwiftUI or Tauri. Reuse Rust core through a suitable native boundary and portable manifest specification.
 - Do not claim a complete Photos archive or support deleting originals until independently validated.
+
+
+## Guided interface and session controls
+
+The React interface models connection, setup, preflight review, transfer, and final result screens. It registers event listening before automatic detection. Catalog entries include a stable catalog index, filename, reported size, and optional creation timestamp. Date order uses stable ties and puts unknown dates last; the frontend preview, Rust space calculation, and native export use the same rules.
+
+`inspect_destination` checks a canonical mounted external folder and queries filesystem free space through the native helper without opening another phone session. `backup_phone` repeats destination and space checks before staging files. The space budget is selected reported bytes plus the largest file, 5% metadata headroom, and 64 MB; it cannot guarantee space will remain available.
+
+`stop_backup` writes to a separately synchronized control handle, so it does not wait for the transfer's session lock. The helper marks a stop request and stops scheduling downloads after the current callback. Rust drains and verifies downloaded events before returning a stopped summary. This is not resume support. Reports and results include stopped state, saved bytes, and the report path.
+
+The frontend derives saved-byte totals from verified results, and labels the progress percentage as files processed (including failures). Speed averages saved bytes over elapsed time; ETA is withheld until at least five saved files and 30 seconds, and is withheld after a file failure. These estimates are not USB link speed measurements.

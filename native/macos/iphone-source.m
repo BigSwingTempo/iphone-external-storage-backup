@@ -3,6 +3,7 @@
 #import <ImageCaptureCore/ImageCaptureCore.h>
 #import <stdio.h>
 #import <stdlib.h>
+#import <string.h>
 
 static void emit(NSDictionary *value) {
     NSData *data=[NSJSONSerialization dataWithJSONObject:value options:0 error:nil];
@@ -12,6 +13,8 @@ static void emit(NSDictionary *value) {
 @property(nonatomic,strong) ICDeviceBrowser *browser;
 @property(nonatomic,strong) ICCameraDevice *camera;
 @property(nonatomic,strong) NSArray<ICCameraFile *> *files;
+@property(nonatomic,strong) NSArray<ICCameraFile *> *catalog;
+@property(nonatomic) BOOL stopRequested;
 @property(nonatomic,strong) NSString *folder;
 @property(nonatomic,strong) NSString *expectedDevice;
 @property(nonatomic,strong) NSTimer *watchdog;
@@ -92,28 +95,47 @@ static void emit(NSDictionary *value) {
     if(self.ready)return;self.ready=YES;[self.watchdog invalidate];[self.sessionRetry invalidate];
     NSMutableArray *files=[NSMutableArray array];unsigned long long bytes=0;
     for(ICCameraItem *item in device.mediaFiles){if([item isKindOfClass:ICCameraFile.class]){ICCameraFile *file=(ICCameraFile *)item;[files addObject:file];if(file.fileSize>0)bytes+=(unsigned long long)file.fileSize;}}
-    self.files=files;
-    emit(@{@"type":@"catalog",@"device":device.name?:@"Unnamed device",@"count":@(files.count),@"bytes":@(bytes),@"message":[NSString stringWithFormat:@"Catalog ready: %lu exposed files",(unsigned long)files.count]});
+    self.files=files;self.catalog=files;
+    NSMutableArray *items=[NSMutableArray array];
+    for(NSUInteger i=0;i<files.count;i++){
+        ICCameraFile *file=files[i];
+        [items addObject:@{@"id":@(i),@"name":file.name?:@"Unnamed file",@"bytes":@(MAX(0,file.fileSize)),@"date":file.creationDate?@([file.creationDate timeIntervalSince1970]*1000):NSNull.null}];
+    }
+    emit(@{@"items":items,@"type":@"catalog",@"device":device.name?:@"Unnamed device",@"count":@(files.count),@"bytes":@(bytes),@"message":[NSString stringWithFormat:@"Catalog ready: %lu exposed files",(unsigned long)files.count]});
     if(!self.backup){if(self.persistent){emit(@{@"type":@"status",@"message":@"Connected and ready. Keeping the phone connection open for export."});return;}exit(0);}
     if(self.limit==0||self.limit>files.count)self.limit=files.count;
     emit(@{@"type":@"plan",@"total":@(self.limit),@"message":[NSString stringWithFormat:@"Attempting %lu files",(unsigned long)self.limit]});
     [self next];
 }
 - (void)handleCommand:(NSDictionary *)command {
+    if([command[@"command"] isEqual:@"stop"]){if(self.backup)self.stopRequested=YES;return;}
     if(![command[@"command"] isEqual:@"backup"]){[self fatal:@"Unknown phone command"];return;}
     if(!self.ready||self.backup||self.catalogDirty||!self.camera.hasOpenSession){[self fatal:@"Phone connection is no longer ready. Detect iPhone again."];return;}
     if(self.camera.isAccessRestrictedAppleDevice){[self fatal:@"Unlock the iPhone and detect it again before exporting."];return;}
     if(![command[@"device"] isEqual:self.camera.name]){[self fatal:@"Connected phone changed. Detect iPhone again."];return;}
     NSString *folder=command[@"folder"];NSNumber *limit=command[@"limit"];
     if(![folder isKindOfClass:NSString.class]||![folder isAbsolutePath]||![limit isKindOfClass:NSNumber.class]||![@[@0,@10,@50,@100] containsObject:limit]){[self fatal:@"Invalid export command"];return;}
-    self.folder=folder;self.limit=limit.unsignedIntegerValue;self.index=0;self.backup=YES;
+    NSString *order=command[@"order"]?:@"catalog";
+    if(![@[@"catalog",@"newest",@"oldest"] containsObject:order]){[self fatal:@"Invalid file order"];return;}
+    self.files=self.catalog?:self.files;
+    if(![order isEqualToString:@"catalog"]){
+        self.files=[self.files sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(id left,id right){
+            ICCameraFile *a=left,*b=right;
+            NSDate *ad=a.creationDate,*bd=b.creationDate;
+            if(!ad&&!bd)return NSOrderedSame;
+            if(!ad)return NSOrderedDescending;
+            if(!bd)return NSOrderedAscending;
+            return [order isEqualToString:@"newest"]?[bd compare:ad]:[ad compare:bd];
+        }];
+    }
+    self.folder=folder;self.limit=limit.unsignedIntegerValue;self.index=0;self.backup=YES;self.stopRequested=NO;
     if(self.limit==0||self.limit>self.files.count)self.limit=self.files.count;
     emit(@{@"type":@"status",@"message":@"Using the connected phone and existing file list—no repeat scan."});
-    emit(@{@"type":@"plan",@"total":@(self.limit),@"message":[NSString stringWithFormat:@"Attempting %lu files in phone catalog order",(unsigned long)self.limit]});
+    emit(@{@"type":@"plan",@"total":@(self.limit),@"message":[NSString stringWithFormat:@"Attempting %lu selected files",(unsigned long)self.limit]});
     [self next];
 }
 - (void)next {
-    if(self.index>=self.limit){[self.watchdog invalidate];emit(@{@"type":@"done",@"message":@"Selected batch finished"});if(self.persistent){self.backup=NO;if(self.catalogDirty)[self fatal:@"The phone library changed. Detect iPhone again before another export."];return;}exit(0);}
+    if(self.stopRequested||self.index>=self.limit){[self.watchdog invalidate];emit(@{@"type":@"done",@"stopped":@(self.stopRequested&&self.index<self.limit),@"message":self.stopRequested&&self.index<self.limit?@"Stopped after the current download":@"Selected batch finished"});if(self.persistent){self.backup=NO;if(self.catalogDirty)[self fatal:@"The phone library changed. Detect iPhone again before another export."];return;}exit(0);}
     ICCameraFile *file=self.files[self.index];NSString *name=file.name?:@"";
     if(name.length==0||[name containsString:@"/"]||[name containsString:@"\\"]||[name containsString:@":"]||[name isEqualToString:@"."]||[name isEqualToString:@".."]||file.fileSize<=0){
         emit(@{@"type":@"failed",@"index":@(self.index),@"name":name,@"message":@"Unsafe filename or unknown source size"});self.index++;dispatch_async(dispatch_get_main_queue(),^{[self next];});return;
@@ -121,7 +143,7 @@ static void emit(NSDictionary *value) {
     NSString *dir=[self.folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%08lu",(unsigned long)self.index]];
     NSError *error=nil;
     if(![[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:NO attributes:nil error:&error]){[self fatal:error.localizedDescription];return;}
-    emit(@{@"type":@"status",@"message":[NSString stringWithFormat:@"Downloading %@ (%lu/%lu)",name,(unsigned long)self.index+1,(unsigned long)self.limit]});
+    emit(@{@"type":@"status",@"phase":@"downloading",@"name":name,@"message":[NSString stringWithFormat:@"Downloading %@ (%lu/%lu)",name,(unsigned long)self.index+1,(unsigned long)self.limit]});
     [self arm:1800 message:@"A download exceeded 30 minutes. Partial files retained; reconnect and retry."];
     NSDictionary *options=@{ICDownloadsDirectoryURL:[NSURL fileURLWithPath:dir isDirectory:YES],ICSaveAsFilename:name,ICOverwrite:@NO,ICDeleteAfterSuccessfulDownload:@NO,ICDownloadSidecarFiles:@NO};
     [self.camera requestDownloadFile:file options:options downloadDelegate:self didDownloadSelector:@selector(didDownloadFile:error:options:contextInfo:) contextInfo:NULL];
@@ -136,6 +158,12 @@ static void emit(NSDictionary *value) {
 int main(int argc,const char *argv[]){
  @autoreleasepool{
     if(argc<2){return 1;}
+    if(argc==3&&strcmp(argv[1],"storage")==0){
+        NSString *path=[NSString stringWithUTF8String:argv[2]];NSError *error=nil;
+        NSDictionary *attrs=[[NSFileManager defaultManager] attributesOfFileSystemForPath:path error:&error];
+        if(!attrs){emit(@{@"error":error.localizedDescription?:@"Cannot inspect drive"});return 2;}
+        emit(@{@"freeBytes":attrs[NSFileSystemFreeSize]?:@0,@"writable":@([[NSFileManager defaultManager] isWritableFileAtPath:path])});return 0;
+    }
     [NSApplication sharedApplication];
     Source *source=[Source new];NSString *mode=[NSString stringWithUTF8String:argv[1]];
     if([mode isEqualToString:@"backup"]&&argc==5){source.backup=YES;source.folder=[NSString stringWithUTF8String:argv[2]];source.expectedDevice=[NSString stringWithUTF8String:argv[3]];source.limit=(NSUInteger)strtoull(argv[4],NULL,10);}

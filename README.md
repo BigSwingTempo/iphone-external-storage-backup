@@ -25,17 +25,19 @@ Confirm the exact destination and ask before the first 10-file test.
 
 Your assistant can handle much of the setup, but you still approve system permissions, sign in when needed, and connect your hardware. [Read the full prompt](docs/prompts/setup-mac.txt).
 
-## New UI design preview
+## Interface overview
 
-**Proposed redesign — not screenshots of the current app.** These illustrations show the planned setup and transfer screens with sample data. The current local build uses the existing preview interface. Date ordering, free-space checks, speed/ETA, and safe-stop controls shown here require implementation and testing; they are not available features yet.
+The source now includes a guided **Set up → Review → Back up** interface, selected-file previews, newest/oldest/catalog ordering, destination-space checks, measured transfer progress, and completion/interruption screens. A stop request finishes the current download and queued file checks before returning control. It does not provide automatic resume.
 
-![Proposed setup screen: choose an iPhone, destination folder, and small test batch. Design preview with sample data.](docs/images/setup-design-preview.svg)
+The images below are illustrations with sample data, not captured hardware-test results. Build the latest source to use the updated interface; an already-running app does not change when the repository is updated. The redesigned flow still needs a local hardware test before being treated as validated.
 
-*Proposed setup: a clear source and exact destination, followed by a small test batch.*
+![Setup interface overview: choose an iPhone, exact destination folder, order, and small test batch. Sample data.](docs/images/setup-design-preview.svg)
 
-![Proposed transfer screen: saved and checked progress, example speed and estimated time, and a stop control. Design preview with sample data, not a performance claim.](docs/images/transfer-design-preview.svg)
+*Choose the source, destination, and selection; review the plan before transferring files.*
 
-*Proposed transfer: distinguish copying from checking, show progress, and explain what to keep connected. Numbers are illustrative.*
+![Transfer interface overview showing saved bytes, progress, estimated time, speed, and a stop control. Sample data, not a performance claim.](docs/images/transfer-design-preview.svg)
+
+*Progress and speed come from saved-and-checked files. Estimates appear after enough data is available and can change during the transfer.*
 
 ## Before you start
 
@@ -117,24 +119,26 @@ The built app runs without a development server. Re-run the launcher only when y
 2. Unlock the iPhone. Approve **Trust This Computer** and enter the phone's passcode if prompted.
 3. Close Photos and Image Capture if they are using the phone. Do not run multiple copies of this app against the same phone.
 4. On the iPhone, consider **Settings → Apps → Photos → Transfer to Mac or PC → Keep Originals** to avoid automatic format conversion. The location varies by iOS version.
-5. In the app, click **Detect iPhone**. A large library can take several minutes to list. The app retains the connection and catalog for subsequent exports while the phone remains available.
-6. Click **Choose destination**, then select the exact folder you created on the external drive. This preview requires a mounted drive under `/Volumes`.
+5. The app starts detection automatically. If needed, click **Detect iPhone** or **Refresh connection**. A large library can take several minutes to list. The app retains the connection and catalog for subsequent exports while the phone remains available.
+6. Click **Choose destination…**, then select the exact folder you created on the external drive. This preview requires a mounted drive under `/Volumes`.
 
 Keep the Mac awake, the iPhone unlocked, and both devices connected during testing. Phone locking can make media access unavailable; behavior varies by device and settings. If you temporarily change Auto-Lock, restore it after the export.
 
 ## 5. Run a small test first
 
-1. Leave **Files to attempt** set to **10 files (recommended)**.
-2. Click **Start export**.
+1. Choose **Try a small batch first**, leave **Files** set to **10**, and choose an order (default: **Newest first**). Open **Preview selected files** to inspect the first ten entries.
+2. Click **Review backup →**. Check the exact destination and space budget, then click **Start backup**.
 3. Wait for the final result, including verification. Read any failure message.
 4. Open the destination in Finder and play or open several exported photos and videos.
 5. Look for the `iPhone-Export-<unique ID>.jsonl` report in that same folder. It records per-file results and the final summary.
 
 Files are placed **directly in the folder you chose**. The app does not create a new visible folder for each file or each run. If a filename already exists, it adds a numbered suffix, such as `IMG_1234 (2).JPG`, instead of overwriting it.
 
-The 10, 50, and 100 options select the first N files in **Apple's catalog order**, which is not sorted by date or filename. A larger batch includes the earlier files. Repeating an export can create duplicate copies: “only new files” matching is not implemented yet.
+The 10, 50, and 100 options select the first N files in your chosen order: **Newest first**, **Oldest first**, or **Phone catalog order**. Dates come from the phone catalog and can differ from Photos. Unknown dates appear last in date order; tied dates retain catalog order. A larger batch includes the earlier files. Repeating an export can create duplicate copies: “only new files” matching is not implemented yet.
 
-After inspecting the small test, you can try a larger batch. **All exposed files** is experimental and may take a long time. Never delete originals based only on this preview's success message.
+After inspecting the small test, you can try a larger batch. **All available photos & videos** is experimental and may take a long time. Never delete originals based only on this preview's success message.
+
+To stop, choose **Stop backup…** and confirm. Keep everything connected while the current download and queued checks finish. Completed files remain saved. There is no automatic resume; another run can duplicate earlier files.
 
 ## Troubleshooting
 
@@ -159,7 +163,7 @@ For help, [submit a bug report](https://github.com/BigSwingTempo/iphone-external
 - Temporary downloads are staged on the selected drive before publication. macOS/framework caching is outside the app's control.
 - AppleDouble metadata files (`._filename`) may accompany exported files, especially on some drive formats. Valid companions are preserved; these are metadata files, not extra photos or per-file folders.
 - The exposed file count can differ from the number of items in Photos. iCloud-only originals, albums, edit history, Live Photo pairing, and sidecar coverage are not guaranteed. Sidecars are not automatically requested in this preview.
-- There is no automatic resume, incremental matching, or deletion of originals.
+- There is no automatic resume, incremental matching, or deletion of originals. Destination checks estimate space for the selection, an extra publication copy, and headroom; space can still change during a transfer.
 
 There is no application backend, telemetry, cloud account, or media upload. Exports and reports stay local. Building the app does download development dependencies.
 
@@ -202,6 +206,12 @@ Build without opening the app:
 
 ```sh
 npm run build:mac
+```
+
+Run the UI selection tests (no app build):
+
+```sh
+npm test
 ```
 
 Run portable core tests:

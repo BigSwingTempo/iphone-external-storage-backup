@@ -8,7 +8,8 @@
     "build": "vite build",
     "tauri": "tauri",
     "build:mac": "node scripts/prepare-mac.mjs && tauri build --bundles app",
-    "release:mac": "node scripts/release-mac.mjs"
+    "release:mac": "node scripts/release-mac.mjs",
+    "test": "node --test src/selection.test.js"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

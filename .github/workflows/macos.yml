@@ -24,7 +24,13 @@ jobs:
       - run: uname -m
       - run: cargo test --manifest-path crates/backup-core/Cargo.toml
       - run: npm ci
+      - run: npm test
+      - name: Native session and selection tests
+        run: |
+          xcrun clang -fobjc-arc -framework Foundation -framework AppKit -framework ImageCaptureCore native/macos/tests/session-test.m -o "$RUNNER_TEMP/iphone-session-test"
+          "$RUNNER_TEMP/iphone-session-test"
       - run: npm run build:mac
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Package application
         run: |
           ditto -c -k --sequesterRsrc --keepParent "src-tauri/target/release/bundle/macos/iPhone External Storage Backup.app" "iPhone-External-Storage-Backup-${{ matrix.arch }}.zip"
