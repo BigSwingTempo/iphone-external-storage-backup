@@ -6,6 +6,37 @@ Copy photos and videos from a connected iPhone directly to a folder on an extern
 
 This exports media that the iPhone exposes over USB. It is **not a complete, restorable iPhone backup** or a complete Photos library archive. Keep your originals and an independent backup.
 
+## Choose your setup path
+
+- **Let an AI agent help:** use [the setup guide for ChatGPT/Codex, Claude, Gemini, Grok, Copilot, Cursor, and other local agents](docs/AI_SETUP.md). Copy the prompt below to get started.
+- **Set it up yourself:** follow the [Mac instructions below](#before-you-start).
+- **Wait for a normal download:** the [signed Mac installer is a future update](#future-downloadable-mac-app).
+
+### Copy this into your local AI agent
+
+```text
+Help me set up https://github.com/BigSwingTempo/iphone-local-backup on my Mac.
+Read its README.md and docs/prompts/setup-mac.txt, then carry out the setup
+workflow using your local tools. First confirm your tools execute on my Mac,
+not a cloud machine. If you lack local access, guide me one step at a time.
+Preserve existing files and any active transfer. Never delete original photos.
+Confirm the exact destination and ask before the first 10-file test.
+```
+
+Your assistant can handle much of the setup, but you still approve system permissions, sign in when needed, and connect your hardware. [Read the full prompt](docs/prompts/setup-mac.txt).
+
+## New UI design preview
+
+**Proposed redesign — not screenshots of the current app.** These illustrations show the planned setup and transfer screens with sample data. The current local build uses the existing preview interface. Date ordering, free-space checks, speed/ETA, and safe-stop controls shown here require implementation and testing; they are not available features yet.
+
+![Proposed setup screen: choose an iPhone, destination folder, and small test batch. Design preview with sample data.](docs/images/setup-design-preview.svg)
+
+*Proposed setup: a clear source and exact destination, followed by a small test batch.*
+
+![Proposed transfer screen: saved and checked progress, example speed and estimated time, and a stop control. Design preview with sample data, not a performance claim.](docs/images/transfer-design-preview.svg)
+
+*Proposed transfer: distinguish copying from checking, show progress, and explain what to keep connected. Numbers are illustrative.*
+
 ## Before you start
 
 You will need:
@@ -142,7 +173,7 @@ Other planned work includes an option to copy **only new files**. See the [produ
 
 ## Optional AI-assisted setup
 
-You can paste the prompt in [AI-assisted setup](docs/AI_SETUP.md) into an assistant. An ordinary chat can explain the steps; an assistant with local tools can help carry them out with your permission. AI is optional and does not remove the build-tool requirements.
+See [AI-assisted setup](docs/AI_SETUP.md) for provider-specific entry points and the [shared setup prompt](docs/prompts/setup-mac.txt). A local agent can perform setup with your permission; ordinary chat provides a walkthrough. AI is optional and does not remove the build-tool requirements.
 
 ## Development
 
