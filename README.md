@@ -1,53 +1,172 @@
-# iPhone Local Backup
+# iPhone External Storage Backup
 
-Local-first iPhone media export to external storage. **Private hardware preview v0.1 — macOS only for now.** Windows and iOS adapters are planned. Do not delete originals based on this prototype.
+Copy photos and videos from a connected iPhone directly to a folder on an external drive, using your Mac. Files stay local, and the app does not delete originals from your phone.
 
-## Easiest test: download the Mac app
+**Current status: experimental macOS hardware preview.** Today, you install development tools and build the app locally using the steps below. A signed, Apple-notarized app that you can download and drag into Applications is planned for a future update; it is not available yet. You do not need an Apple Developer membership or an AI subscription to build and use this preview locally.
 
-Open [Actions](https://github.com/BigSwingTempo/iphone-local-backup/actions), select a successful **macOS prototype** run, and download the artifact for your Mac (Apple Silicon arm64 or Intel x86_64). Extract the artifact ZIP, then the app ZIP inside it. The app is a development build, not notarized. For now the local source build below is the preferred route if macOS blocks the downloaded bundle. Do not disable Gatekeeper globally.
+This exports media that the iPhone exposes over USB. It is **not a complete, restorable iPhone backup** or a complete Photos library archive. Keep your originals and an independent backup.
 
-## Build and open on your Mac
+## Before you start
 
-Requires macOS 13+, Xcode command line tools (`xcode-select --install`), Node.js 22+, npm, and Rust stable (https://rustup.rs). If you just installed Rust, reopen Terminal or run `source "$HOME/.cargo/env"`.
+You will need:
 
-Clone this private repository (authenticate with GitHub), then:
+- A Mac running macOS 13 or later. Apple Silicon and Intel builds are configured; compatibility across devices and macOS versions is still being tested.
+- An iPhone you can unlock, and a USB cable that supports **data**, not only charging.
+- An external drive that your Mac can write to, with enough free space for the export. Create a destination folder on it in Finder first.
+- An internet connection for downloading the source and build tools. The first build downloads dependencies and may take several minutes or longer.
+
+If you are unfamiliar with Terminal, follow each section in order. Stop if a command fails and use [Troubleshooting](#troubleshooting); do not continue through errors. If you prefer a normal app download, wait for the planned downloadable release.
+
+## 1. Install the build tools once
+
+Open **Terminal** from Applications → Utilities.
+
+1. Install Apple's Command Line Tools:
+
+   ```sh
+   xcode-select --install
+   ```
+
+   Complete the installer before continuing. If macOS says the tools are already installed, continue to the next step.
+
+2. Install **Node.js 22 or later**, including npm, using the macOS installer from [nodejs.org](https://nodejs.org/en/download). Choose the installer for your Mac's processor. You can find that under Apple menu → About This Mac.
+3. Install **Rust stable** using the instructions at [rustup.rs](https://rustup.rs/). Use the default installation unless you already manage a Rust development environment.
+4. Close and reopen Terminal, then check that the tools are available:
+
+   ```sh
+   node --version
+   npm --version
+   cargo --version
+   rustc --version
+   xcrun --find clang
+   ```
+
+Each command should print a version or a path. The Node version should start with `v22` or a higher number. If a command says “not found,” finish installing that tool before continuing.
+
+## 2. Download this repository
+
+In Terminal, run:
 
 ```sh
+mkdir -p "$HOME/Projects"
+cd "$HOME/Projects"
 git clone https://github.com/BigSwingTempo/iphone-local-backup.git
 cd iphone-local-backup
+```
+
+If the repository is still private, your GitHub account must have access and Git must be authenticated. Once it is public, cloning will not require a GitHub account.
+
+Already have a checkout? Open that folder instead. Do not delete it or reset changes to repeat these instructions.
+
+Alternatively, use **Code → Download ZIP** on GitHub, extract it, then type `cd ` in Terminal, drag the extracted folder into the Terminal window, and press Return.
+
+## 3. Build and open the app
+
+From the repository folder, run:
+
+```sh
 bash "Open Mac App.command"
 ```
 
-The script installs JS dependencies, compiles the Objective-C adapter with the installed macOS SDK, builds the Tauri .app and opens it. Subsequent launches: double-click `src-tauri/target/release/bundle/macos/iPhone Local Backup.app`. The app itself does not need a server. For a local development build use `node scripts/prepare-mac.mjs && npm run tauri -- dev`.
+The launcher checks your tools, installs the locked JavaScript dependencies, builds the native iPhone helper and Mac app, and opens the app when the build succeeds. Leave Terminal open until it finishes. It does not start an export automatically.
 
-## First physical test
+**Next time, you do not need to rebuild.** In Finder, open this folder inside the repository:
 
-1. Connect the external SSD and iPhone using data-capable USB cables. Unlock the phone, tap Trust if prompted, close Photos and Image Capture if they are open. On iPhone, set Settings > Apps > Photos > Transfer to Mac or PC > Keep Originals (location varies by OS version).
-2. Click Detect iPhone. Compare the catalog count with Image Capture; this is a count of exposed files, not logical Photos assets. It can take several minutes.
-3. Choose an existing folder on the SSD (must be under /Volumes). Start with the default 10-file batch.
-4. Check the result and open several exported photos/videos in Finder. Each run creates a unique iPhone-Export-UUID folder on your SSD.
-5. Inspect report.jsonl, compare source and exported file sizes where available, and independently check a SHA-256 using `shasum -a 256 /path/to/file`.
-6. Try a 50-file batch, including a video if present. Test a disconnected device/SSD only on a separate noncritical run. Completed files stay in Media; unverified files remain in .partial. Repeated runs may duplicate content.
+```text
+src-tauri/target/release/bundle/macos/
+```
 
-## What is implemented
+Double-click **iPhone External Storage Backup.app**. You can also copy that app to Applications after closing any older version. Never replace an app while it is transferring files.
 
-- React/Tauri UI, native macOS ImageCaptureCore adapter using documented download API.
-- Direct download into per-file staging on the chosen mounted volume. No intended permanent Mac media copy; OS/framework temporary caching is outside our control.
-- Explicit no-overwrite and no-delete flags on camera requests.
-- Rust core validates reported file size, reads SHA-256 in bounded chunks and publishes one file per numbered directory only on success.
-- JSONL report on the drive with per-file outcomes, sizes, destination hashes and final summary; UI progress, errors and bounded activity.
-- Unique folder per run prevents overwriting older exports. No automatic deletion, incremental matching or automatic resume yet.
-- Scan/file timeouts; no claim of full album/edited resource/Live Photo pairing/iCloud-only coverage. Only the exposed files are attempted. Sidecars are not automatically downloaded in this first preview. iOS conversion settings may affect returned bytes.
-- Hashes describe destination bytes; no source cryptographic hash is available here. A size match plus hash is not proof of exact source identity or media decodability.
+The built app runs without a development server. Re-run the launcher only when you want to build updated source.
 
-## Architecture
+## 4. Connect your phone and drive
 
-`src/` React UI; `src-tauri/` command bridge and orchestration; `crates/backup-core/` portable Rust validation/publishing; `native/macos/` platform acquisition helper. Native adapter emits line-delimited JSON. Windows WPD/COM and iOS PhotoKit adapters are future work. iOS packaging and filesystem permissions will require separate implementation. See docs/ARCHITECTURE.md.
+1. Connect the external drive and your iPhone to the Mac using data-capable connections.
+2. Unlock the iPhone. Approve **Trust This Computer** and enter the phone's passcode if prompted.
+3. Close Photos and Image Capture if they are using the phone. Do not run multiple copies of this app against the same phone.
+4. On the iPhone, consider **Settings → Apps → Photos → Transfer to Mac or PC → Keep Originals** to avoid automatic format conversion. The location varies by iOS version.
+5. In the app, click **Detect iPhone**. A large library can take several minutes to list. The app retains the connection and catalog for subsequent exports while the phone remains available.
+6. Click **Choose destination**, then select the exact folder you created on the external drive. This preview requires a mounted drive under `/Volumes`.
 
-Run portable core tests: `cargo test --manifest-path crates/backup-core/Cargo.toml`.
+Keep the Mac awake, the iPhone unlocked, and both devices connected during testing. Phone locking can make media access unavailable; behavior varies by device and settings. If you temporarily change Auto-Lock, restore it after the export.
 
-## Safety and privacy
+## 5. Run a small test first
 
-No backend, telemetry, account or cloud service. The prototype only reads connected camera media; exports and reports are local. Reports contain filenames and device name: redact before sharing. This is an experimental media export, not a complete device backup. Maintain two independent copies before deleting anything. Do not run multiple app instances on the same device.
+1. Leave **Files to attempt** set to **10 files (recommended)**.
+2. Click **Start export**.
+3. Wait for the final result, including verification. Read any failure message.
+4. Open the destination in Finder and play or open several exported photos and videos.
+5. Look for the `iPhone-Export-<unique ID>.jsonl` report in that same folder. It records per-file results and the final summary.
 
-MIT licensed. Hardware and release readiness must be verified before announcing publicly.
+Files are placed **directly in the folder you chose**. The app does not create a new visible folder for each file or each run. If a filename already exists, it adds a numbered suffix, such as `IMG_1234 (2).JPG`, instead of overwriting it.
+
+The 10, 50, and 100 options select the first N files in **Apple's catalog order**, which is not sorted by date or filename. A larger batch includes the earlier files. Repeating an export can create duplicate copies: “only new files” matching is not implemented yet.
+
+After inspecting the small test, you can try a larger batch. **All exposed files** is experimental and may take a long time. Never delete originals based only on this preview's success message.
+
+## Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| `node`, `npm`, `cargo`, or `rustc` is missing | Finish the corresponding installation above and reopen Terminal. For a default Rust installation, `source "$HOME/.cargo/env"` loads it into the current shell. |
+| Apple tools are missing | Finish `xcode-select --install`. If you installed full Xcode, open it once and complete its setup. |
+| GitHub says “Repository not found” | Check the URL and, while the repo is private, your account's access and Git authentication. |
+| Build fails | Keep the first error and the nearby output. Check the prerequisites, then report the error with your macOS version and Mac processor. Do not disable macOS security protections to fix a build. |
+| Phone charges but is not detected | Charging does not prove the cable carries data. Unlock the phone, try a data cable or another port, and check whether Finder recognizes it and offers Trust. After checking, close apps using the phone and detect again. |
+| Phone disconnects or the catalog becomes stale | Wait for the current operation to finish or report failure, reconnect and unlock the phone, then detect again. There is no automatic resume. |
+| Destination is rejected | Choose an existing folder on a mounted external drive under `/Volumes`. Confirm you can write a small file there in Finder and that there is enough free space. Do not format a drive containing data to troubleshoot this. |
+| Export reports failures | Inspect the report and retain the originals. A retry may duplicate earlier successful files. Unverified downloads can remain in a hidden `.iphone-export-partial-<unique ID>` folder; do not count those as finished backups. |
+| Downloaded development app is blocked by macOS | The existing Actions artifacts are development previews, not notarized public installers. Use the local source-build instructions or wait for the planned signed release. |
+
+For help, [open a GitHub issue](https://github.com/BigSwingTempo/iphone-local-backup/issues) with the app/source version, macOS version, Mac processor, iPhone/iOS version, drive format, and exact error. Reports may contain personal filenames and the device name; redact these before sharing. Do not upload your photos or an entire export folder.
+
+## What this preview checks—and its limits
+
+- The app checks reported file sizes where available and computes SHA-256 hashes of destination files. It does not have a source cryptographic hash; these checks do not prove exact source identity or that every file opens correctly.
+- Existing destination files are protected from overwriting. Camera requests explicitly disable deletion and overwriting.
+- Temporary downloads are staged on the selected drive before publication. macOS/framework caching is outside the app's control.
+- AppleDouble metadata files (`._filename`) may accompany exported files, especially on some drive formats. Valid companions are preserved; these are metadata files, not extra photos or per-file folders.
+- The exposed file count can differ from the number of items in Photos. iCloud-only originals, albums, edit history, Live Photo pairing, and sidecar coverage are not guaranteed. Sidecars are not automatically requested in this preview.
+- There is no automatic resume, incremental matching, or deletion of originals.
+
+There is no application backend, telemetry, cloud account, or media upload. Exports and reports stay local. Building the app does download development dependencies.
+
+## Future downloadable Mac app
+
+We plan to provide a signed, Apple-notarized download for Apple Silicon and Intel Macs. The intended setup is **download → drag into Applications → connect your phone and drive**. End users will not need Node.js, Rust, Terminal, or an Apple Developer membership.
+
+This is future work, not an available installer. Release preparation, Apple signing credentials, notarization, and installation/hardware testing must be completed first. See the [maintainer release guide](docs/MAC_RELEASE.md).
+
+Other planned work includes an option to copy **only new files**. See the [product backlog](docs/BACKLOG.md).
+
+## Optional AI-assisted setup
+
+You can paste the prompt in [AI-assisted setup](docs/AI_SETUP.md) into an assistant. An ordinary chat can explain the steps; an assistant with local tools can help carry them out with your permission. AI is optional and does not remove the build-tool requirements.
+
+## Development
+
+After installing dependencies with `npm ci`, start a development session with:
+
+```sh
+node scripts/prepare-mac.mjs
+npm run tauri -- dev
+```
+
+Build without opening the app:
+
+```sh
+npm run build:mac
+```
+
+Run portable core tests:
+
+```sh
+cargo test --locked --manifest-path crates/backup-core/Cargo.toml
+```
+
+The interface uses React and Tauri; a native macOS ImageCaptureCore helper reads connected media. See [architecture and verification details](docs/ARCHITECTURE.md). Windows and iOS adapters are future work, not supported installation targets.
+
+## License
+
+[MIT](LICENSE).

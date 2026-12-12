@@ -23,13 +23,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: uname -m
       - run: cargo test --manifest-path crates/backup-core/Cargo.toml
-      - run: npm install
+      - run: npm ci
       - run: npm run build:mac
       - name: Package application
         run: |
-          ditto -c -k --sequesterRsrc --keepParent "src-tauri/target/release/bundle/macos/iPhone Local Backup.app" "iPhone-Local-Backup-${{ matrix.arch }}.zip"
+          ditto -c -k --sequesterRsrc --keepParent "src-tauri/target/release/bundle/macos/iPhone External Storage Backup.app" "iPhone-External-Storage-Backup-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mac-preview-${{ matrix.arch }}
-          path: iPhone-Local-Backup-${{ matrix.arch }}.zip
+          path: iPhone-External-Storage-Backup-${{ matrix.arch }}.zip
           if-no-files-found: error

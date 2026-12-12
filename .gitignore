@@ -6,3 +6,11 @@ src-tauri/icons/
 .DS_Store
 *.app
 *.dmg
+# Local release credentials
+.env
+.env.*
+*.p12
+*.p8
+
+# Generated Tauri schemas
+src-tauri/gen/
