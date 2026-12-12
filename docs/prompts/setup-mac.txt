@@ -1,5 +1,5 @@
 Set up iPhone External Storage Backup on this Mac for me.
-Repository: https://github.com/BigSwingTempo/iphone-local-backup
+Repository: https://github.com/BigSwingTempo/iphone-external-storage-backup
 
 Act as a local setup assistant, not an application developer. Carry out the
 installation steps you can perform instead of only giving me a list of commands.
@@ -21,9 +21,9 @@ Explain progress in plain language. Follow your tool permission requirements.
    license dialogs, and system permission prompts privately. Do not reinstall
    working tools, enroll me in paid services, or disable security protections.
 4. Use an existing checkout if available. Otherwise clone the official repository
-   into a suitable projects folder on this Mac. If it is private and access fails,
-   explain the GitHub sign-in/access requirement. Do not request my password or
-   access token in chat. Preserve existing edits; never reset or delete a checkout.
+   into a suitable projects folder on this Mac. The repository is public; cloning
+   should not require sign-in. If access fails, check the URL and network first.
+   Do not request passwords or tokens in chat. Never reset or delete a checkout.
 5. Check for an existing transfer before building, replacing, or launching an
    app. If a transfer is running or its status is uncertain, pause those actions
    and ask me. Otherwise follow the README's local launcher instructions, wait

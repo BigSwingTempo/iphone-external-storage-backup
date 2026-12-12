@@ -1,5 +1,5 @@
 {
-  "name": "iphone-local-backup",
+  "name": "iphone-external-storage-backup",
   "version": "0.1.0",
   "private": true,
   "type": "module",

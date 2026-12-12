@@ -1,0 +1,59 @@
+name: Compatibility test result
+description: Share a small-batch success, partial result, or failure on your hardware.
+title: "[Compatibility]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with 10 files and keep all originals. Results are useful even when a test fails.
+        Never format a drive or delete originals for a test. Share device models, not serial numbers.
+  - type: input
+    id: revision
+    attributes:
+      label: Source commit or release version
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware and software
+      value: |
+        Mac model and processor:
+        macOS version:
+        iPhone model and iOS version:
+        External drive model and format:
+        Cable, hub, or adapter:
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Completed with zero reported failures
+        - Completed with some failures
+        - Failed or interrupted
+        - Detection only; no export performed
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: What did you verify?
+      value: |
+        Batch size:
+        Photos/videos included:
+        Final saved/failed counts:
+        Sample photos/videos opened from the drive:
+        Files saved directly in the selected folder:
+        Existing filename behavior (if tested):
+        Errors or other observations (redacted):
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed personal media, credentials, serial numbers, and private filenames from this report.
+          required: true

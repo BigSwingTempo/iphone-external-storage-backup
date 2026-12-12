@@ -2,7 +2,7 @@
 
 Copy photos and videos from a connected iPhone directly to a folder on an external drive, using your Mac. Files stay local, and the app does not delete originals from your phone.
 
-**Current status: experimental macOS hardware preview.** Today, you install development tools and build the app locally using the steps below. A signed, Apple-notarized app that you can download and drag into Applications is planned for a future update; it is not available yet. You do not need an Apple Developer membership or an AI subscription to build and use this preview locally.
+**Early preview — local setup required.** Today, you install development tools and build the app locally using the steps below. A signed, Apple-notarized app that you can download and drag into Applications is planned for a future update; it is not available yet. You do not need an Apple Developer membership or an AI subscription to build and use this preview locally.
 
 This exports media that the iPhone exposes over USB. It is **not a complete, restorable iPhone backup** or a complete Photos library archive. Keep your originals and an independent backup.
 
@@ -15,7 +15,7 @@ This exports media that the iPhone exposes over USB. It is **not a complete, res
 ### Copy this into your local AI agent
 
 ```text
-Help me set up https://github.com/BigSwingTempo/iphone-local-backup on my Mac.
+Help me set up https://github.com/BigSwingTempo/iphone-external-storage-backup on my Mac.
 Read its README.md and docs/prompts/setup-mac.txt, then carry out the setup
 workflow using your local tools. First confirm your tools execute on my Mac,
 not a cloud machine. If you lack local access, guide me one step at a time.
@@ -81,11 +81,11 @@ In Terminal, run:
 ```sh
 mkdir -p "$HOME/Projects"
 cd "$HOME/Projects"
-git clone https://github.com/BigSwingTempo/iphone-local-backup.git
-cd iphone-local-backup
+git clone https://github.com/BigSwingTempo/iphone-external-storage-backup.git
+cd iphone-external-storage-backup
 ```
 
-If the repository is still private, your GitHub account must have access and Git must be authenticated. Once it is public, cloning will not require a GitHub account.
+This repository is public. Downloading or cloning it does not require a GitHub account. A GitHub account is needed to submit an issue or contribute through GitHub.
 
 Already have a checkout? Open that folder instead. Do not delete it or reset changes to repeat these instructions.
 
@@ -142,7 +142,7 @@ After inspecting the small test, you can try a larger batch. **All exposed files
 | --- | --- |
 | `node`, `npm`, `cargo`, or `rustc` is missing | Finish the corresponding installation above and reopen Terminal. For a default Rust installation, `source "$HOME/.cargo/env"` loads it into the current shell. |
 | Apple tools are missing | Finish `xcode-select --install`. If you installed full Xcode, open it once and complete its setup. |
-| GitHub says “Repository not found” | Check the URL and, while the repo is private, your account's access and Git authentication. |
+| GitHub says “Repository not found” | Use the current URL above: `BigSwingTempo/iphone-external-storage-backup`. Check your network connection; this repository is public. |
 | Build fails | Keep the first error and the nearby output. Check the prerequisites, then report the error with your macOS version and Mac processor. Do not disable macOS security protections to fix a build. |
 | Phone charges but is not detected | Charging does not prove the cable carries data. Unlock the phone, try a data cable or another port, and check whether Finder recognizes it and offers Trust. After checking, close apps using the phone and detect again. |
 | Phone disconnects or the catalog becomes stale | Wait for the current operation to finish or report failure, reconnect and unlock the phone, then detect again. There is no automatic resume. |
@@ -150,7 +150,7 @@ After inspecting the small test, you can try a larger batch. **All exposed files
 | Export reports failures | Inspect the report and retain the originals. A retry may duplicate earlier successful files. Unverified downloads can remain in a hidden `.iphone-export-partial-<unique ID>` folder; do not count those as finished backups. |
 | Downloaded development app is blocked by macOS | The existing Actions artifacts are development previews, not notarized public installers. Use the local source-build instructions or wait for the planned signed release. |
 
-For help, [open a GitHub issue](https://github.com/BigSwingTempo/iphone-local-backup/issues) with the app/source version, macOS version, Mac processor, iPhone/iOS version, drive format, and exact error. Reports may contain personal filenames and the device name; redact these before sharing. Do not upload your photos or an entire export folder.
+For help, [submit a bug report](https://github.com/BigSwingTempo/iphone-external-storage-backup/issues/new?template=bug_report.yml). The form asks for the app/source version, macOS version, Mac processor, iPhone/iOS version, drive format, and exact error. Reports may contain personal filenames and the device name; redact these before sharing. Do not upload your photos or an entire export folder.
 
 ## What this preview checks—and its limits
 
@@ -162,6 +162,20 @@ For help, [open a GitHub issue](https://github.com/BigSwingTempo/iphone-local-ba
 - There is no automatic resume, incremental matching, or deletion of originals.
 
 There is no application backend, telemetry, cloud account, or media upload. Exports and reports stay local. Building the app does download development dependencies.
+
+## Tested compatibility
+
+This is an early preview, not a promise that every iPhone, Mac, or drive works. Successful compilation and successful hardware transfers are different checks.
+
+| Environment | Evidence so far | What remains unverified |
+| --- | --- | --- |
+| M3 MacBook Air · macOS 15.3.2 · connected iPhone · SanDisk SSD formatted as exFAT | A 50-file batch completed with zero reported failures on the local development preview after the transfer fixes. | iPhone model/iOS and exact drive model were not recorded; this does not establish broad compatibility or a completed full-library backup. |
+| Apple Silicon and Intel GitHub build runners | The [code-update workflow](https://github.com/BigSwingTempo/iphone-external-storage-backup/actions/runs/48908333164) completed successfully. | CI has no attached iPhone or external drive. Intel hardware transfers and clean-Mac installation still need testing. |
+| macOS 13 minimum; other macOS versions, phones, cables, and drive formats | Configured minimum and planned test coverage only. | Hardware compatibility has not been established for these combinations. |
+
+These observations describe development testing, not a signed release certification. See [the compatibility test record](docs/COMPATIBILITY.md) for details and how to report your results.
+
+Want to help? Start with 10 files, keep your originals, and [share a compatibility test result](https://github.com/BigSwingTempo/iphone-external-storage-backup/issues/new?template=compatibility_report.yml). Include failures as well as successes. Do not share photos, serial numbers, or unredacted reports.
 
 ## Future downloadable Mac app
 
