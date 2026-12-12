@@ -2,6 +2,8 @@
 
 ## Incremental export: update a destination with new files only
 
+Initial implementation: **Only missing files** matches successful reports, name, size and date; keeps ambiguous files in the copy list; supports legacy report paths and collision suffixes. The review shows matched and remaining counts. Existing copies are not rehashed. Remaining work below includes strong device identity, checksum audits, arbitrary-folder indexing, and detection of same-size edits. Do not treat metadata matches as proof of identical contents.
+
 Status: Backlog — not implemented
 
 As a user, I want an “Only new files” option that compares my iPhone with the selected external-storage folder and exports files that are not already safely backed up.

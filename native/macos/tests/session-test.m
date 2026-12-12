@@ -96,6 +96,11 @@ int main(void) {
     [ordered handleCommand:sorted];assert((!ordered.stopRequested&&[ordered.files isEqualToArray:@[early,late,tie,missing]]));
     ordered.backup=NO;sorted[@"order"]=@"catalog";
     [ordered handleCommand:sorted];assert([ordered.files isEqualToArray:ordered.catalog]);
+    ordered.backup=NO;sorted[@"ids"]=@[@2,@0];
+    [ordered handleCommand:sorted];assert(([ordered.files isEqualToArray:@[early,missing]]));
+    ordered.backup=NO;sorted[@"ids"]=@[];[ordered handleCommand:sorted];assert(ordered.limit==0&&ordered.files.count==0);
+    ordered.backup=NO;sorted[@"ids"]=@[@9];[ordered handleCommand:sorted];assert(ordered.failures==1);
+    ordered.backup=NO;sorted[@"ids"]=@[@1,@1];[ordered handleCommand:sorted];assert(ordered.failures==2);
     source=[TestSource new];source.persistent=YES;source.backup=YES;source.stopRequested=YES;source.limit=10;source.index=1;
     [source next];assert(!source.backup); // Stops before requesting another file.
     puts("PASS: date ordering, stable ties, missing dates, catalog order and stop protocol;  duplicate requests prevented, lock retry, restored-access guard, success cleanup, retry cap, unrelated errors fail immediately");

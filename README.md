@@ -134,11 +134,17 @@ Keep the Mac awake, the iPhone unlocked, and both devices connected during testi
 
 Files are placed **directly in the folder you chose**. The app does not create a new visible folder for each file or each run. If a filename already exists, it adds a numbered suffix, such as `IMG_1234 (2).JPG`, instead of overwriting it.
 
-The 10, 50, and 100 options select the first N files in your chosen order: **Newest first**, **Oldest first**, or **Phone catalog order**. Dates come from the phone catalog and can differ from Photos. Unknown dates appear last in date order; tied dates retain catalog order. A larger batch includes the earlier files. Repeating an export can create duplicate copies: “only new files” matching is not implemented yet.
+The 10, 50, and 100 options select the first N files in your chosen order: **Newest first**, **Oldest first**, or **Phone catalog order**. Dates come from the phone catalog and can differ from Photos. Unknown dates appear last in date order; tied dates retain catalog order. With **Only missing files** enabled, the app first checks successful export reports in the exact destination folder, then applies the batch size to unmatched files. Review shows how many files will be copied, how many existing copies match, and the first ten files to copy. Choose all available files to fill gaps anywhere in the catalog, including older photos.
+
+Matching uses the phone name, source filename, byte size, capture date, and the recorded destination path. For older reports, a preserved file modification date must match the phone date within two seconds. Missing, wrong-size, unknown-date, ambiguous, renamed or unrecorded files are copied conservatively; existing files are never overwritten. Keep the `iPhone-Export-*.jsonl` reports beside the files. **This is metadata matching, not a checksum audit:** same-size edits or corruption may go undetected, and phone names are not unique hardware identifiers. Uncheck the option to copy everything again with numbered collision suffixes.
+
+Check the available date range against your oldest photo before starting. We observed an iPhone expose only 7,419 files, then 10,899 after reconnecting, even though macOS reported its initial catalog ready. If the range or count is incomplete, reconnect the unlocked phone and refresh. A completed transfer only covers the USB catalog; it does not establish that every item in Photos was available.
 
 After inspecting the small test, you can try a larger batch. **All available photos & videos** is experimental and may take a long time. Never delete originals based only on this preview's success message.
 
-To stop, choose **Stop backup…** and confirm. Keep everything connected while the current download and queued checks finish. Completed files remain saved. There is no automatic resume; another run can duplicate earlier files.
+The main progress bar measures bytes saved and checked, not the number of files. The file count is shown separately; progress advances after each file finishes verification.
+
+To stop, choose **Stop backup…** and confirm. Keep everything connected while the current download and queued checks finish. Completed files remain saved. There is no automatic restart. On your next run, enable **Only missing files** to exclude recorded matches; uncertain matches can still produce extra copies.
 
 ## Troubleshooting
 
@@ -163,7 +169,7 @@ For help, [submit a bug report](https://github.com/BigSwingTempo/iphone-external
 - Temporary downloads are staged on the selected drive before publication. macOS/framework caching is outside the app's control.
 - AppleDouble metadata files (`._filename`) may accompany exported files, especially on some drive formats. Valid companions are preserved; these are metadata files, not extra photos or per-file folders.
 - The exposed file count can differ from the number of items in Photos. iCloud-only originals, albums, edit history, Live Photo pairing, and sidecar coverage are not guaranteed. Sidecars are not automatically requested in this preview.
-- There is no automatic resume, incremental matching, or deletion of originals. Destination checks estimate space for the selection, an extra publication copy, and headroom; space can still change during a transfer.
+- There is no automatic restart or deletion of originals. Only missing files uses conservative metadata matching against this app’s export reports. Destination checks estimate space for the selection, an extra publication copy, and headroom; space can still change during a transfer.
 
 There is no application backend, telemetry, cloud account, or media upload. Exports and reports stay local. Building the app does download development dependencies.
 
@@ -187,7 +193,7 @@ We plan to provide a signed, Apple-notarized download for Apple Silicon and Inte
 
 This is future work, not an available installer. Release preparation, Apple signing credentials, notarization, and installation/hardware testing must be completed first. See the [maintainer release guide](docs/MAC_RELEASE.md).
 
-Other planned work includes an option to copy **only new files**. See the [product backlog](docs/BACKLOG.md).
+Further incremental-backup work includes content verification, stronger device identity, and recognizing files without export reports. See the [product backlog](docs/BACKLOG.md).
 
 ## Optional AI-assisted setup
 

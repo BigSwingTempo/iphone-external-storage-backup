@@ -128,6 +128,15 @@ static void emit(NSDictionary *value) {
             return [order isEqualToString:@"newest"]?[bd compare:ad]:[ad compare:bd];
         }];
     }
+    if(command[@"ids"]){
+        if(![command[@"ids"] isKindOfClass:NSArray.class]){[self fatal:@"Invalid selection IDs"];return;}
+        NSMutableArray *chosen=[NSMutableArray array];NSMutableSet *seen=[NSMutableSet set];
+        for(id value in command[@"ids"]){
+            if(![value isKindOfClass:NSNumber.class]||[value doubleValue]!=[value unsignedIntegerValue]||[value unsignedIntegerValue]>=self.catalog.count||[seen containsObject:value]){[self fatal:@"Invalid or duplicate selection ID"];return;}
+            [seen addObject:value];[chosen addObject:self.catalog[[value unsignedIntegerValue]]];
+        }
+        self.files=chosen;
+    }
     self.folder=folder;self.limit=limit.unsignedIntegerValue;self.index=0;self.backup=YES;self.stopRequested=NO;
     if(self.limit==0||self.limit>self.files.count)self.limit=self.files.count;
     emit(@{@"type":@"status",@"message":@"Using the connected phone and existing file list—no repeat scan."});

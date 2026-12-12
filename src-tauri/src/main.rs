@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::{json,Value};
 use tauri::{AppHandle,Emitter,Manager};
 use backup_core::verify_and_publish;
+mod incremental;
 struct Busy(AtomicBool);
 struct Guard<'a>(&'a AtomicBool);
 impl Drop for Guard<'_>{fn drop(&mut self){self.0.store(false,Ordering::SeqCst);}}
@@ -47,12 +48,12 @@ impl PhoneSession {
   if value["type"]=="fatal"{return Err(value["message"].as_str().unwrap_or("Phone connection failed").into())}
   Ok(value)
  }
- fn backup(&mut self,folder:&Path,device:&str,limit:u32,order:&str,mut handle:impl FnMut(Value)->Result<(),String>)->Result<(),String>{
+ fn backup(&mut self,folder:&Path,device:&str,limit:u32,order:&str,ids:&[u64],mut handle:impl FnMut(Value)->Result<(),String>)->Result<(),String>{
   if self.child.try_wait().map_err(err)?.is_some(){return Err("Phone connection closed. Detect iPhone again.".into())}
   if self.catalog.as_ref().and_then(|v|v["device"].as_str())!=Some(device){return Err("Detect this iPhone before exporting.".into())}
   {
   let mut input=self.input.lock().map_err(err)?;
-  serde_json::to_writer(&mut *input,&json!({"command":"backup","folder":folder,"device":device,"limit":limit,"order":order})).map_err(err)?;
+  serde_json::to_writer(&mut *input,&json!({"command":"backup","folder":folder,"device":device,"limit":limit,"order":order,"ids":ids})).map_err(err)?;
   input.write_all(b"\n").map_err(err)?;input.flush().map_err(err)?;
   }
   loop {let v=self.receive()?;let done=v["type"]=="done";handle(v)?;if done{return Ok(())}}
@@ -74,7 +75,7 @@ async fn scan_phone(app:AppHandle)->Result<Value,String>{
  }).await.map_err(err)?
 }
 #[derive(Serialize)]
-struct Summary{folder:String,verified:u64,failed:u64,complete:bool,stopped:bool,bytes:u64,report:String}
+struct Summary{folder:String,verified:u64,failed:u64,complete:bool,stopped:bool,bytes:u64,report:String,skipped:u64}
 fn append(report:&mut File,v:&Value)->Result<(),String>{serde_json::to_writer(&mut *report,v).map_err(err)?;report.write_all(b"\n").map_err(err)?;report.sync_data().map_err(err)}
 fn destination_root(destination:&str)->Result<PathBuf,String>{
  let root=fs::canonicalize(&destination).map_err(err)?;
@@ -87,13 +88,17 @@ fn destination_root(destination:&str)->Result<PathBuf,String>{
  }
  Ok(root)
 }
-fn selection(catalog:&Value,limit:u32,order:&str)->Result<(u64,u64),String>{
+fn ordered_items(catalog:&Value,limit:u32,order:&str)->Result<Vec<Value>,String>{
  if ![0,10,50,100].contains(&limit)||!["catalog","newest","oldest"].contains(&order){return Err("Invalid selection".into())}
  let mut items=catalog["items"].as_array().ok_or("Refresh the phone catalog")?.iter().collect::<Vec<_>>();
  if order!="catalog" {items.sort_by(|a,b|match(a["date"].as_f64(),b["date"].as_f64()){
  (Some(a),Some(b))=>if order=="newest"{b.total_cmp(&a)}else{a.total_cmp(&b)},
  (Some(_),None)=>std::cmp::Ordering::Less,(None,Some(_))=>std::cmp::Ordering::Greater,_=>std::cmp::Ordering::Equal});}
  if limit>0{items.truncate(limit as usize);}
+ Ok(items.into_iter().cloned().collect())
+}
+fn selection(catalog:&Value,limit:u32,order:&str)->Result<(u64,u64),String>{
+ let items=ordered_items(catalog,limit,order)?;
  let mut bytes=0u64;let mut largest=0u64;
  for item in items {let n=item["bytes"].as_u64().unwrap_or(0);bytes=bytes.checked_add(n).ok_or("Selection too large")?;largest=largest.max(n);}
  // Space for all selected media, an extra file during publication, and metadata headroom.
@@ -107,14 +112,17 @@ fn storage(root:&Path)->Result<Value,String>{
  Ok(value)
 }
 #[tauri::command]
-async fn inspect_destination(app:AppHandle,destination:String,device:String,limit:u32,order:String)->Result<Value,String>{
+async fn inspect_destination(app:AppHandle,destination:String,device:String,limit:u32,order:String,only_missing:bool)->Result<Value,String>{
  tauri::async_runtime::spawn_blocking(move||{
+ let busy=app.state::<Busy>();let _g=acquire(&busy)?;
  let root=destination_root(&destination)?;
  let phone=app.state::<Phone>();let current=phone.0.lock().map_err(err)?;
  let catalog=current.as_ref().and_then(|s|s.catalog.as_ref()).ok_or("Detect the iPhone again")?;
  if catalog["device"].as_str()!=Some(device.as_str()){return Err("Phone changed; detect again".into())}
- let (bytes,required)=selection(catalog,limit,&order)?;let info=storage(&root)?;
- Ok(json!({"folder":root,"freeBytes":info["freeBytes"],"writable":info["writable"],"selectedBytes":bytes,"requiredBytes":required}))
+ let (filtered,skipped)=if only_missing{incremental::missing(catalog,&root)?}else{(catalog.clone(),vec![])};
+ let items=ordered_items(&filtered,limit,&order)?;
+ let (bytes,required)=selection(&filtered,limit,&order)?;let info=storage(&root)?;
+ Ok(json!({"folder":root,"freeBytes":info["freeBytes"],"writable":info["writable"],"selectedBytes":bytes,"requiredBytes":required,"items":items,"skipped":skipped.len(),"missingCount":filtered["items"].as_array().map_or(0,|a|a.len())}))
  }).await.map_err(err)?
 }
 #[tauri::command]
@@ -130,7 +138,7 @@ fn open_destination(destination:String)->Result<(),String>{
  Command::new("/usr/bin/open").arg(root).spawn().map_err(err)?;Ok(())
 }
 #[tauri::command]
-async fn backup_phone(app:AppHandle,destination:String,device:String,limit:u32,order:String)->Result<Summary,String>{
+async fn backup_phone(app:AppHandle,destination:String,device:String,limit:u32,order:String,only_missing:bool)->Result<Summary,String>{
  tauri::async_runtime::spawn_blocking(move||{
  let busy=app.state::<Busy>();let _g=acquire(&busy)?;
  if ![0,10,50,100].contains(&limit){return Err("Invalid batch size".into())}
@@ -138,16 +146,20 @@ async fn backup_phone(app:AppHandle,destination:String,device:String,limit:u32,o
  let phone=app.state::<Phone>();let mut current=phone.0.lock().map_err(err)?;
  let catalog=current.as_ref().and_then(|s|s.catalog.as_ref()).ok_or("Detect iPhone before exporting")?;
  if catalog["device"].as_str()!=Some(device.as_str()){return Err("Phone changed; detect again".into())}
- let (_,required)=selection(catalog,limit,&order)?;let info=storage(&root)?;
+ let (filtered,skipped)=if only_missing{incremental::missing(catalog,&root)?}else{(catalog.clone(),vec![])};
+ let selected=ordered_items(&filtered,limit,&order)?;
+ let ids=selected.iter().map(|v|v["id"].as_u64().ok_or("Missing catalog ID".to_string())).collect::<Result<Vec<_>,_>>()?;
+ let (_,required)=selection(&filtered,limit,&order)?;let info=storage(&root)?;
  if info["writable"]!=true {return Err("The selected folder is not writable".into())}
  if info["freeBytes"].as_u64().unwrap_or(0)<required{return Err("Not enough free space for this selection and temporary copies".into())}
  let run_id=uuid::Uuid::new_v4();
  let staging=root.join(format!(".iphone-export-partial-{run_id}"));fs::create_dir(&staging).map_err(err)?;
  let report_path=root.join(format!("iPhone-Export-{run_id}.jsonl"));
  let mut report=OpenOptions::new().create_new(true).write(true).open(&report_path).map_err(err)?;
- append(&mut report,&json!({"type":"start","version":2,"device":device,"requested_limit":limit,"order":order,"verification":"reported size and destination SHA-256, not source checksum"}))?;
+ append(&mut report,&json!({"type":"start","version":3,"device":device,"requested_limit":limit,"order":order,"only_missing":only_missing,"catalog_count":catalog["count"],"verification":"reported size and destination SHA-256, not source checksum"}))?;
+ for record in &skipped{append(&mut report,record)?;}
  let mut verified=0;let mut failed=0;let mut planned=None;let mut ended=false;let mut stopped=false;let mut saved_bytes=0u64;
- let transfer=match current.as_mut(){None=>Err("Detect iPhone before exporting.".into()),Some(session)=>session.backup(&staging,&device,limit,&order,|v|{
+ let transfer=match current.as_mut(){None=>Err("Detect iPhone before exporting.".into()),Some(session)=>session.backup(&staging,&device,0,"catalog",&ids,|v|{
  match v["type"].as_str(){
  Some("plan")=>{planned=v["total"].as_u64();append(&mut report,&v)?;},
  Some("downloaded")|Some("failed")=>{
@@ -159,7 +171,7 @@ async fn backup_phone(app:AppHandle,destination:String,device:String,limit:u32,o
  verify_and_publish(&staging.join(&folder),&root,name,size).map_err(|e|format!("Downloaded, but validation or saving into the selected folder failed: {e}"))
  }else{Err(v["message"].as_str().unwrap_or("Download failed").into())};
  let record=match check{
- Ok(item)=>{verified+=1;saved_bytes+=item.bytes;json!({"type":"file_result","status":"verified_size_and_hash","index":index,"name":name,"bytes":item.bytes,"sha256":item.sha256,"relative_path":item.filename,"message":format!("Size checked and hashed: {name}")})},
+ Ok(item)=>{verified+=1;saved_bytes+=item.bytes;json!({"type":"file_result","status":"verified_size_and_hash","index":index,"name":name,"source_date":selected.get(index as usize).map(|v|v["date"].clone()),"bytes":item.bytes,"sha256":item.sha256,"relative_path":item.filename,"message":format!("Size checked and hashed: {name}")})},
  Err(e)=>{failed+=1;json!({"type":"file_result","status":"failed","index":index,"name":name,"message":format!("{name}: {e}")})}
  };append(&mut report,&record)?;send(&app,&record);
  },
@@ -169,9 +181,9 @@ async fn backup_phone(app:AppHandle,destination:String,device:String,limit:u32,o
  if transfer.is_err(){*current=None;}
  let complete=transfer.is_ok()&&ended&&!stopped&&planned.is_some_and(|n|n==verified+failed);
  if let Err(e)=transfer{append(&mut report,&json!({"type":"error","message":e}))?;send(&app,&json!({"type":"error","message":e}));}
- append(&mut report,&json!({"type":"summary","verified":verified,"failed":failed,"complete":complete,"stopped":stopped,"bytes":saved_bytes,"planned":planned}))?;
+ append(&mut report,&json!({"type":"summary","verified":verified,"failed":failed,"complete":complete,"stopped":stopped,"bytes":saved_bytes,"planned":planned,"skipped":skipped.len()}))?;
  let _=fs::remove_dir(&staging);
- Ok(Summary{folder:root.display().to_string(),verified,failed,complete,stopped,bytes:saved_bytes,report:report_path.display().to_string()})
+ Ok(Summary{folder:root.display().to_string(),verified,failed,complete,stopped,bytes:saved_bytes,report:report_path.display().to_string(),skipped:skipped.len() as u64})
  }).await.map_err(err)?
 }
 fn main(){
